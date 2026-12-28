@@ -1,1 +1,61 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Shorts Queue & Preview</title></head>
+<body>
+  <h2>Queue Batch</h2>
+  <form id="qForm">
+    <input id="repo" placeholder="owner/repo" required />
+    <input id="token" type="password" placeholder="GitHub Fine-Grained PAT" required />
+    <input id="topic" placeholder="Topic" required />
+    <input id="count" type="number" min="1" max="15" value="5" required />
+    <input id="duration" type="number" min="5" max="180" value="20" required />
+    <button type="submit">Create Job Issue</button>
+  </form>
 
+  <h2>Pending Review (Release Assets)</h2>
+  <div id="previews"></div>
+
+  <script>
+    const api = (repo, path, token, opts = {}) =>
+      fetch(`https://api.github.com/repos/${repo}${path}`, {
+        ...opts,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/vnd.github+json",
+          ...(opts.headers || {}),
+        },
+      });
+
+    document.getElementById("qForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const repo = document.getElementById("repo").value.trim();
+      const token = document.getElementById("token").value.trim();
+      const payload = {
+        title: `[JOB] ${document.getElementById("topic").value.trim()}`,
+        labels: ["status:queued"],
+        body: JSON.stringify({
+          topic: document.getElementById("topic").value.trim(),
+          count: Number(document.getElementById("count").value),
+          duration_sec: Number(document.getElementById("duration").value),
+        }),
+      };
+      const r = await api(repo, "/issues", token, { method: "POST", body: JSON.stringify(payload) });
+      alert(r.ok ? "Queued in GitHub Issues." : "Failed to queue.");
+      loadPreviews(repo, token);
+    });
+
+    async function loadPreviews(repo, token) {
+      const r = await api(repo, "/releases/tags/shorts-preview", token);
+      if (!r.ok) return;
+      const rel = await r.json();
+      const mp4s = (rel.assets || []).filter(a => a.name.endsWith(".mp4"));
+      document.getElementById("previews").innerHTML = mp4s.map(a => `
+        <div style="margin:12px 0;border:1px solid #ccc;padding:8px;">
+          <div>${a.name}</div>
+          <video src="${a.browser_download_url}" controls style="width:270px;aspect-ratio:9/16;"></video>
+        </div>
+      `).join("");
+    }
+  </script>
+</body>
+</html>
